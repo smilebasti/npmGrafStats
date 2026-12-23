@@ -4,6 +4,12 @@
 - analyse fallback/default/error logs
 - grafana 10.1 missle map (route feature only one and not multiple possible)
 
+## plus-v4.1.1
+- support the new NPMplus access log format (since NPMplus 2026-12-19-r1 / 2.15.1: one size column, quoted referer and user agent, more fields at the end). Nothing was written to InfluxDB with the new format; the old format keeps working (#67)
+- AbuseIPDB: one lookup per IP at a time (shared code with npmGrafStats; NPMplus has one combined log, so this rarely mattered here)
+- AbuseIPDB: API errors are cached too: 4xx (e.g. 422 for an address AbuseIPDB cannot check) for the cache time, timeouts/5xx for 1 hour – before, every request of such an IP called the API again
+- hourly log line with today's AbuseIPDB statistics (api_calls, cache_hits, errors, skipped_rate_limit)
+
 ## plus-v4.1.0
 - add `ABUSEIP_CACHE_TTL_HOURS` env var to set the AbuseIPDB cache time in hours (default: 48, unchanged)
 - AbuseIPDB: on rate limit (HTTP 429) pause lookups until the limit resets instead of calling the API (and logging a warning) for every request

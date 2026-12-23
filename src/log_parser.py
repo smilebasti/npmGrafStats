@@ -14,6 +14,17 @@ Field notes:
   - host can be an IP:port (admin UI, healthcheck) or a virtual hostname
   - referer and user_agent are NOT quoted; user_agent is the rest of the line
   - upstream/target IP is NOT logged
+
+Since NPMplus 2026-12-19-r1 (2.15.1) the format is (issue #67):
+
+    [$time_local] $host$is_request_port$request_port $remote_addr $request_time "$request"
+    $status $bytes_sent "$http_referer" "$http_user_agent" "$remote_user"
+    "$sent_http_content_type" $ssl_protocol $ssl_cipher $ssl_curve $upstream_cache_status
+    $realip_remote_addr $realip_remote_port
+
+  - only ONE size column ($bytes_sent, the same value the old format had in its 3rd numeric column)
+  - referer and user_agent are quoted, more fields follow the user agent
+Both formats are supported; the old one is tried first.
 """
 
 import re
@@ -63,6 +74,25 @@ _NPMPLUS_RE = re.compile(
 )
 
 
+# --- NPMplus access log regex since 2026-12-19-r1 (2.15.1), same capture groups as above ---
+#   5: bytes_sent  (only size column)
+#   6: user_agent  (quoted; nginx escapes inner quotes as \x22)
+_NPMPLUS_2026_12_RE = re.compile(
+    r'^\[(\d{2}/\w{3}/\d{4}:\d{2}:\d{2}:\d{2} [+\-]\d{4})\]'  # [timestamp]
+    r'\s+(\S+)'                                                # host
+    r'\s+(' + _IP + r')'                                       # client IP
+    r'\s+\S+'                                                  # request_time
+    r'\s+"[^"]*"'                                              # "method path version"
+    r'\s+(\d{3})'                                              # status
+    r'\s+(\d+)'                                                # bytes_sent
+    r'\s+"[^"]*"'                                              # "referer"
+    r'\s+"([^"]*)"'                                            # "user_agent"
+    r'(?:\s|$)'                                                # further fields (ignored)
+)
+
+_PATTERNS = (_NPMPLUS_RE, _NPMPLUS_2026_12_RE)
+
+
 class LogEntry:
     __slots__ = ('timestamp', 'status_code', 'outside_ip', 'domain', 'length', 'user_agent')
 
@@ -76,8 +106,12 @@ class LogEntry:
 
 
 def parse_log_line(line: str) -> LogEntry | None:
-    """Parse a single NPMplus access log line."""
-    m = _NPMPLUS_RE.match(line)
+    """Parse a single NPMplus access log line (old and 2026-12 format)."""
+    m = None
+    for pattern in _PATTERNS:
+        m = pattern.match(line)
+        if m:
+            break
     if m:
         try:
             status_code = int(m.group(4))
